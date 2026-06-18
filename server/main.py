@@ -2,6 +2,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from typing import List, Optional
 from pydantic import BaseModel
+from datetime import datetime, timedelta
 from mock_data import inventory_items, orders, demand_forecasts, backlog_items, spending_summary, monthly_spending, category_spending, recent_transactions, purchase_orders
 
 app = FastAPI(title="Factory Inventory Management System")
@@ -303,6 +304,36 @@ def get_monthly_trends():
     result = list(months.values())
     result.sort(key=lambda x: x['month'])
     return result
+
+class CreateOrderRequest(BaseModel):
+    customer: str
+    items: List[dict]
+    warehouse: Optional[str] = None
+    category: Optional[str] = None
+
+@app.post("/api/orders", response_model=Order)
+def create_order(request: CreateOrderRequest):
+    new_id = str(max(int(o["id"]) for o in orders) + 1)
+    order_number = f"ORD-2025-{new_id.zfill(4)}"
+    now = datetime.utcnow().isoformat(timespec="seconds")
+    # 14-day lead time for restocking orders
+    delivery = (datetime.utcnow() + timedelta(days=14)).isoformat(timespec="seconds")
+    total = sum(item["quantity"] * item["unit_price"] for item in request.items)
+    order = {
+        "id": new_id,
+        "order_number": order_number,
+        "customer": request.customer,
+        "items": request.items,
+        "status": "Restocking",
+        "order_date": now,
+        "expected_delivery": delivery,
+        "total_value": round(total, 2),
+        "actual_delivery": None,
+        "warehouse": request.warehouse,
+        "category": request.category,
+    }
+    orders.append(order)
+    return order
 
 if __name__ == "__main__":
     import uvicorn
